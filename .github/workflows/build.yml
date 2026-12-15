@@ -37,8 +37,8 @@ jobs:
           mkdir sdk/package/luci-theme-harbor
           cp -a Makefile 30-harbor static templates sdk/package/luci-theme-harbor/
           cd sdk
-          ./scripts/feeds update luci
-          ./scripts/feeds install -p luci luci-theme-bootstrap
+          ./scripts/feeds update base packages luci
+          ./scripts/feeds install luci-theme-bootstrap
           echo CONFIG_PACKAGE_luci-theme-harbor=m > .config
           make defconfig
           make -j2 package/luci-theme-harbor/compile V=s
