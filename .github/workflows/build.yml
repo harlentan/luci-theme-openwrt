@@ -1,0 +1,76 @@
+name: Build Harbor APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check theme scripts
+        run: |
+          node --check static/menu-harbor.js
+          sh -n 30-harbor
+
+      - name: Prepare OpenWrt 25.12.6 SDK for x86/64
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y gawk rsync zstd
+          curl -fsSL --retry 3 https://downloads.openwrt.org/releases/25.12.6/targets/x86/64/openwrt-sdk-25.12.6-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst -o sdk.tar.zst
+          echo '1864152619092e781fa36a401960c8e9ae42d6a364c44ee5f0b197ca5f3c0fcc  sdk.tar.zst' | sha256sum -c -
+          mkdir sdk
+          tar --zstd -xf sdk.tar.zst --strip-components=1 -C sdk
+
+      - name: Build Harbor with Bootstrap dependency metadata
+        run: |
+          mkdir sdk/package/luci-theme-harbor
+          cp -a Makefile 30-harbor static templates sdk/package/luci-theme-harbor/
+          cd sdk
+          ./scripts/feeds update luci
+          ./scripts/feeds install -p luci luci-theme-bootstrap
+          echo CONFIG_PACKAGE_luci-theme-harbor=m > .config
+          make defconfig
+          make -j2 package/luci-theme-harbor/compile V=s
+
+      - name: Verify APK and generate checksums
+        run: |
+          apk=$(find sdk/bin/packages -name 'luci-theme-harbor-*.apk')
+          test -f "$apk"
+          sdk/staging_dir/host/bin/apk verify --allow-untrusted "$apk"
+          mkdir dist
+          cp "$apk" dist/
+          cd dist
+          sha256sum *.apk > SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harbor-apk
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: harbor-apk
+          path: dist
+      - name: Publish tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
