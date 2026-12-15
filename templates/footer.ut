@@ -1,0 +1,10 @@
+	{% if (!blank_page): %}
+	</div>
+	<footer>
+		<span>{{ version.distname }} {{ version.distversion }} · {{ version.luciname }} {{ version.luciversion }}</span>
+		<ul class="breadcrumb" id="modemenu" hidden></ul>
+	</footer>
+	<script>L.require('menu-harbor')</script>
+	{% endif %}
+</body>
+</html>
